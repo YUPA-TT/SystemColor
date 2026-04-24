@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#111110">
+<title>SystemColors Patcher</title>
+<style>
+  :root {
+    --bg:      #111110;
+    --bg2:     #181817;
+    --bg3:     #1e1e1c;
+    --bg4:     #252523;
+    --fg:      #e6e4df;
+    --fg2:     #888782;
+    --fg3:     #555450;
+    --border:  #282826;
+    --border2: #333330;
+    --mono: ui-monospace, Menlo, 'SF Mono', Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --radius: 4px;
+    --tap: 44px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --max: 860px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--fg);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: contain;
+    overflow-x: hidden;
+  }
+
+  .drop-wrap { max-width: var(--max); margin: 0 auto; padding: 28px 20px 0; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .page-sub {
+    font-size: 11px; color: var(--fg3); font-family: var(--mono);
+    letter-spacing: 0.01em; margin-top: 3px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .drop {
+    border: 1px solid var(--border2); border-radius: var(--radius);
+    padding: 16px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--bg2); cursor: pointer;
+    transition: background .1s, border-color .1s;
+  }
+  .drop:active { background: var(--bg3); }
+  .drop.drag { border-color: var(--fg3); background: var(--bg3); }
+  .drop-title { font-size: 13px; font-weight: 500; }
+  .drop-hint { font-size: 8px; color: var(--fg3); font-family: var(--mono); margin-top: 2px; }
+  .drop-cta {
+    font-family: var(--mono); font-size: 11px;
+    padding: 0 12px; height: 32px;
+    border-radius: var(--radius); border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--fg2); cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    display: inline-flex; align-items: center;
+  }
+  .drop-cta:active { background: var(--bg4); color: var(--fg); }
+
+  #sections { max-width: var(--max); margin: 0 auto; padding-bottom: 60px; }
+
+  .section { border-bottom: 1px solid var(--border); margin-top: 32px; }
+
+  .section-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; padding: 0 20px 12px;
+  }
+  .section-title { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+  .section-filename { font-size: 11px; color: var(--fg3); font-family: var(--mono); margin-top: 2px; }
+  .section-meta { font-size: 11px; color: var(--fg3); font-family: var(--mono); margin-top: 2px; }
+  .section-meta b { color: var(--fg2); font-weight: 500; }
+  .section-actions { display: flex; gap: 6px; flex-shrink: 0; padding-top: 2px; }
+
+  .section-filter-wrap { padding: 0 20px 10px; }
+
+  button {
+    font-family: var(--mono); font-size: 11px; font-weight: 400;
+    letter-spacing: 0.02em; padding: 0 12px; height: 32px;
+    border-radius: var(--radius); border: 1px solid var(--border2);
+    background: var(--bg2); color: var(--fg2); cursor: pointer;
+    transition: background .08s, color .08s, opacity .08s;
+    white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+  }
+  button:active:not(:disabled) { background: var(--bg3); color: var(--fg); }
+  button:disabled { opacity: .25; cursor: not-allowed; }
+  button.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 500; }
+  button.primary:active:not(:disabled) { background: var(--fg2); border-color: var(--fg2); }
+
+  .filter {
+    width: 100%; height: 36px; padding: 0 12px;
+    font-size: 12px; font-family: var(--mono);
+    background: var(--bg2); color: var(--fg);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    outline: none; -webkit-appearance: none; appearance: none; letter-spacing: 0.01em;
+  }
+  .filter::placeholder { color: var(--fg3); }
+  .filter:focus { border-color: var(--border2); }
+
+  .grid { display: flex; flex-direction: column; }
+
+  .row {
+    display: flex; align-items: center; gap: 14px;
+    border-top: 1px solid var(--border);
+    padding: 10px 20px; min-height: 52px;
+  }
+  .row.edited { background: var(--bg2); }
+
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid var(--border2); flex-shrink: 0;
+    position: relative; overflow: hidden;
+    background-image:
+      linear-gradient(45deg, #3a3a38 25%, transparent 25%),
+      linear-gradient(-45deg, #3a3a38 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #3a3a38 75%),
+      linear-gradient(-45deg, transparent 75%, #3a3a38 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+    cursor: pointer; transition: opacity .08s;
+  }
+  .swatch:active { opacity: 0.7; }
+  .swatch-fill { position: absolute; inset: 0; }
+  .swatch input { opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; position: relative; z-index: 2; }
+
+  .info { flex: 1; min-width: 0; }
+  .name {
+    font-size: 12px; font-weight: 500; color: var(--fg2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: var(--mono); letter-spacing: 0.01em; margin-bottom: 2px;
+  }
+  .row.edited .name { color: var(--fg); }
+  .hex {
+    font-family: var(--mono); font-size: 11px; color: var(--fg3);
+    background: transparent; border: 0; padding: 0; margin: 0;
+    width: 100%; text-transform: uppercase;
+    outline: none; -webkit-appearance: none; appearance: none; letter-spacing: 0.04em;
+  }
+  .hex:focus { color: var(--fg2); }
+
+  .reset {
+    width: 30px; height: 30px; padding: 0; font-size: 13px; line-height: 1;
+    border-radius: var(--radius); flex-shrink: 0; background: transparent;
+    border: 1px solid var(--border); min-height: 30px; color: var(--fg3);
+  }
+  .reset:active { background: var(--bg3); color: var(--fg2); }
+  .row:not(.edited) .reset { opacity: 0; pointer-events: none; }
+
+  .empty-filter {
+    border-top: 1px solid var(--border);
+    text-align: center; padding: 40px 20px;
+    color: var(--fg3); font-size: 12px; font-family: var(--mono);
+  }
+
+  .footer {
+    padding: 24px 20px calc(var(--safe-bottom) + 24px);
+    text-align: center; font-size: 10px; color: var(--fg3);
+    font-family: var(--mono); letter-spacing: 0.03em;
+    max-width: var(--max); margin: 0 auto;
+  }
+
+  @media (min-width: 600px) {
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); }
+    .empty-filter { grid-column: 1 / -1; }
+  }
+  @media (min-width: 900px) {
+    .grid { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="drop-wrap">
+  <div class="page-header">
+    <div class="page-title">SystemColors Patcher</div>
+  </div>
+  <div class="drop" id="drop" role="button" tabindex="0">
+    <div>
+      <div class="drop-title">Select .car files here</div>
+      <div class="drop-hint">/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories</div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file" multiple style="position:absolute;left:-9999px;opacity:0;" aria-hidden="true">
+
+<div id="sections"></div>
+
+<div class="footer">BOMStore parser · BGRA@val+8 · Client-side processing</div>
+
+<script>
+(function() {
+  const $ = (id) => document.getElementById(id);
+
+  const TARGETS = [
+    { key: 'LightStandard',           label: 'Light · Standard' },
+    { key: 'LightVibrantStandard',    label: 'Light · Vibrant' },
+    { key: 'LightIncreasedContrast',  label: 'Light · Increased Contrast' },
+    { key: 'DarkStandard',            label: 'Dark · Standard' },
+    { key: 'DarkVibrantStandard',     label: 'Dark · Vibrant' },
+    { key: 'DarkIncreasedContrast',   label: 'Dark · Increased Contrast' },
+  ];
+
+  const slots = {};
+
+  function toU32BE(buf, off) {
+    return (buf[off]*0x1000000 + (buf[off+1]<<16) + (buf[off+2]<<8) + buf[off+3]) >>> 0;
+  }
+  function toU16BE(buf, off) { return (buf[off]<<8 | buf[off+1]) >>> 0; }
+
+  function parseCar(bytes) {
+    const magic = String.fromCharCode(...bytes.slice(0, 8));
+    if (magic !== 'BOMStore') throw new Error('BOMStore magic not found');
+    const idxOff = toU32BE(bytes, 0x10);
+    const varOff = toU32BE(bytes, 0x18);
+    const varCount = toU32BE(bytes, varOff);
+    let p = varOff + 4;
+    const blocksByName = {};
+    for (let i = 0; i < varCount; i++) {
+      const blkId = toU32BE(bytes, p); p += 4;
+      const nameLen = bytes[p]; p += 1;
+      const name = String.fromCharCode(...bytes.slice(p, p + nameLen));
+      p += nameLen;
+      blocksByName[name] = blkId;
+    }
+    if (!('COLORS' in blocksByName)) throw new Error('COLORS block missing');
+    const nPtr = toU32BE(bytes, idxOff);
+    const pointers = [];
+    for (let i = 0; i < nPtr; i++) {
+      const off = toU32BE(bytes, idxOff + 4 + i * 8);
+      const len = toU32BE(bytes, idxOff + 4 + i * 8 + 4);
+      pointers.push({ off, len });
+    }
+    const colorsRoot = pointers[blocksByName.COLORS];
+    const treeMagic = String.fromCharCode(...bytes.slice(colorsRoot.off, colorsRoot.off + 4));
+    if (treeMagic !== 'tree') throw new Error('COLORS is not a BOMTree');
+    const childBlkId = toU32BE(bytes, colorsRoot.off + 8);
+    const child = pointers[childBlkId];
+    const isLeaf = toU16BE(bytes, child.off);
+    const count = toU16BE(bytes, child.off + 2);
+    if (!isLeaf) throw new Error('COLORS child is not a leaf');
+    const result = [];
+    for (let i = 0; i < count; i++) {
+      const eOff = child.off + 12 + i * 8;
+      const valBlk = toU32BE(bytes, eOff);
+      const keyBlk = toU32BE(bytes, eOff + 4);
+      const keyP = pointers[keyBlk];
+      const valP = pointers[valBlk];
+      let s = keyP.off;
+      const end = keyP.off + keyP.len;
+      while (s < end && bytes[s] === 0) s++;
+      let e = s;
+      while (e < end && bytes[e] !== 0) e++;
+      const name = String.fromCharCode(...bytes.slice(s, e));
+      const colorOff = valP.off + 8;
+      result.push({
+        name, colorOffset: colorOff,
+        origB: bytes[colorOff], origG: bytes[colorOff+1], origR: bytes[colorOff+2], origA: bytes[colorOff+3],
+        b: bytes[colorOff], g: bytes[colorOff+1], r: bytes[colorOff+2], a: bytes[colorOff+3],
+      });
+    }
+    result.sort((x, y) => x.name.localeCompare(y.name));
+    return result;
+  }
+
+  function detectKey(filename) {
+    const base = filename.toLowerCase().replace(/\.car$/, '');
+    const cands = TARGETS.map(t => t.key.toLowerCase()).sort((a,b) => b.length - a.length);
+    for (const c of cands) {
+      if (base === c || base.endsWith(c)) {
+        return TARGETS.find(t => t.key.toLowerCase() === c).key;
+      }
+    }
+    return null;
+  }
+
+  function hex2(n) { return n.toString(16).padStart(2, '0').toUpperCase(); }
+  function hex6(r,g,b) { return '#' + hex2(r) + hex2(g) + hex2(b); }
+  function hex8(r,g,b,a) { return hex2(r) + hex2(g) + hex2(b) + hex2(a); }
+
+  function slotEdited(slot) {
+    let c = 0;
+    slot.entries.forEach(e => {
+      if (e.r !== e.origR || e.g !== e.origG || e.b !== e.origB || e.a !== e.origA) c++;
+    });
+    return c;
+  }
+
+  function updateMeta(key) {
+    const slot = slots[key];
+    if (!slot || !slot.el) return;
+    slot.el.querySelector('.js-total').textContent = slot.entries.length;
+    slot.el.querySelector('.js-edited').textContent = slotEdited(slot);
+  }
+
+  function renderGrid(key, filter) {
+    const slot = slots[key];
+    const grid = slot.el.querySelector('.grid');
+    grid.innerHTML = '';
+    let shown = 0;
+
+    slot.entries.forEach((ent) => {
+      const edited = (ent.r !== ent.origR || ent.g !== ent.origG || ent.b !== ent.origB || ent.a !== ent.origA);
+      if (filter && !ent.name.toLowerCase().includes(filter)) return;
+      shown++;
+
+      const row = document.createElement('div');
+      row.className = 'row' + (edited ? ' edited' : '');
+
+      const swatch = document.createElement('label');
+      swatch.className = 'swatch';
+      const swFill = document.createElement('div');
+      swFill.className = 'swatch-fill';
+      swFill.style.background = `rgba(${ent.r},${ent.g},${ent.b},${(ent.a/255).toFixed(3)})`;
+      swatch.appendChild(swFill);
+
+      const colorInp = document.createElement('input');
+      colorInp.type = 'color';
+      colorInp.value = hex6(ent.r, ent.g, ent.b);
+      colorInp.addEventListener('input', (e) => {
+        const v = e.target.value.slice(1);
+        ent.r = parseInt(v.slice(0,2), 16);
+        ent.g = parseInt(v.slice(2,4), 16);
+        ent.b = parseInt(v.slice(4,6), 16);
+        const rowEl = e.target.closest('.row');
+        rowEl.querySelector('.swatch-fill').style.background = `rgba(${ent.r},${ent.g},${ent.b},${(ent.a/255).toFixed(3)})`;
+        rowEl.querySelector('.hex').value = hex8(ent.r, ent.g, ent.b, ent.a);
+        rowEl.classList.toggle('edited', ent.r !== ent.origR || ent.g !== ent.origG || ent.b !== ent.origB || ent.a !== ent.origA);
+        updateMeta(key);
+      });
+      swatch.appendChild(colorInp);
+
+      const info = document.createElement('div');
+      info.className = 'info';
+      const nm = document.createElement('div');
+      nm.className = 'name';
+      nm.textContent = ent.name;
+      const hx = document.createElement('input');
+      hx.type = 'text'; hx.className = 'hex';
+      hx.value = hex8(ent.r, ent.g, ent.b, ent.a);
+      hx.maxLength = 9; hx.spellcheck = false;
+      hx.autocapitalize = 'characters'; hx.autocomplete = 'off';
+      hx.addEventListener('input', (e) => {
+        const v = e.target.value.trim().replace(/^#/, '').toUpperCase();
+        if (/^[0-9A-F]{8}$/.test(v)) {
+          ent.r = parseInt(v.slice(0,2), 16); ent.g = parseInt(v.slice(2,4), 16);
+          ent.b = parseInt(v.slice(4,6), 16); ent.a = parseInt(v.slice(6,8), 16);
+          const rowEl = e.target.closest('.row');
+          rowEl.querySelector('.swatch-fill').style.background = `rgba(${ent.r},${ent.g},${ent.b},${(ent.a/255).toFixed(3)})`;
+          rowEl.querySelector('input[type=color]').value = hex6(ent.r, ent.g, ent.b);
+          rowEl.classList.toggle('edited', ent.r !== ent.origR || ent.g !== ent.origG || ent.b !== ent.origB || ent.a !== ent.origA);
+          updateMeta(key);
+        }
+      });
+      info.appendChild(nm); info.appendChild(hx);
+
+      const rst = document.createElement('button');
+      rst.type = 'button'; rst.className = 'reset'; rst.textContent = '↺';
+      rst.setAttribute('aria-label', 'Reset');
+      rst.addEventListener('click', () => {
+        ent.r = ent.origR; ent.g = ent.origG; ent.b = ent.origB; ent.a = ent.origA;
+        renderGrid(key, slot.el.querySelector('.filter').value.toLowerCase());
+        updateMeta(key);
+      });
+
+      row.appendChild(swatch); row.appendChild(info); row.appendChild(rst);
+      grid.appendChild(row);
+    });
+
+    if (shown === 0 && filter) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-filter';
+      empty.textContent = `No colors matching "${filter}"`;
+      grid.appendChild(empty);
+    }
+  }
+
+  function createSection(key) {
+    const slot = slots[key];
+    const target = TARGETS.find(t => t.key === key);
+
+    const sec = document.createElement('div');
+    sec.className = 'section';
+    sec.dataset.key = key;
+    sec.innerHTML = `
+      <div class="section-header">
+        <div>
+          <div class="section-title">${target ? target.label : key}</div>
+          <div class="section-filename">${slot.filename}</div>
+          <div class="section-meta"><b class="js-total">0</b> colors &nbsp;·&nbsp; <b class="js-edited">0</b> changed</div>
+        </div>
+        <div class="section-actions">
+          <button type="button" class="js-reset-all">Reset</button>
+          <button type="button" class="primary js-download">Download ↓</button>
+        </div>
+      </div>
+      <div class="section-filter-wrap">
+        <input type="text" class="filter" placeholder="Filter (system, label, activity ...)">
+      </div>
+      <div class="grid"></div>
+    `;
+
+    sec.querySelector('.js-reset-all').addEventListener('click', () => {
+      if (slotEdited(slot) === 0) return;
+      if (!confirm('Reset all changes in this section?')) return;
+      slot.entries.forEach(e => { e.r = e.origR; e.g = e.origG; e.b = e.origB; e.a = e.origA; });
+      renderGrid(key, sec.querySelector('.filter').value.toLowerCase());
+      updateMeta(key);
+    });
+
+    sec.querySelector('.js-download').addEventListener('click', () => downloadSlot(key));
+
+    sec.querySelector('.filter').addEventListener('input', (e) => {
+      renderGrid(key, e.target.value.toLowerCase());
+    });
+
+    slot.el = sec;
+    $('sections').appendChild(sec);
+    updateMeta(key);
+    renderGrid(key, '');
+  }
+
+  function downloadSlot(key) {
+    const slot = slots[key];
+    if (!slot) return;
+    const out = new Uint8Array(slot.origBytes);
+    slot.entries.forEach(e => {
+      out[e.colorOffset] = e.b; out[e.colorOffset+1] = e.g;
+      out[e.colorOffset+2] = e.r; out[e.colorOffset+3] = e.a;
+    });
+    const blob = new Blob([out], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = key + '.car';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function load(file) {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const buf = new Uint8Array(ev.target.result);
+        const entries = parseCar(buf);
+        let key = detectKey(file.name);
+        if (!key) {
+          const choice = prompt(
+            'Unable to detect target. Choose:\n' + TARGETS.map(t => t.key).join('\n'),
+            'DarkStandard'
+          );
+          if (!choice || !TARGETS.find(t => t.key === choice)) return;
+          key = choice;
+        }
+        if (slots[key] && slots[key].el) slots[key].el.remove();
+        slots[key] = { filename: file.name, origBytes: buf, entries };
+        createSection(key);
+      } catch (err) {
+        alert('Parse failed (' + file.name + '): ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  const dropZone = $('drop');
+  const fileInput = $('file');
+  dropZone.addEventListener('click', (e) => { e.preventDefault(); fileInput.click(); });
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault(); dropZone.classList.remove('drag');
+    Array.from(e.dataTransfer.files).forEach(load);
+  });
+  fileInput.addEventListener('change', (e) => {
+    Array.from(e.target.files).forEach(load);
+    e.target.value = '';
+  });
+})();
+</script>
+</body>
+</html>
